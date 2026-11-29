@@ -28,7 +28,7 @@ Deleted servers are removed from the list. When you switch a server to another m
 
 ### Health checks
 
-After a server is verified, Engy checks SSH access to it every 10 minutes. If 3 consecutive checks fail, the server moves to `failed` with the reason `health check: unreachable after 3 consecutive probes`.
+After a server is verified, Engy checks SSH access to it every 10 minutes. If 3 consecutive checks fail, the server moves to `failed` with the reason `health check: unreachable after 3 consecutive probes`, and its worker is revoked.
 
 ## Routing states
 
@@ -39,9 +39,9 @@ After a worker is provisioned, its routing state determines whether it receives 
 | `onboarding` | No | Serving is up. Engy activates the worker when it connects to the Engy network. |
 | `active` | Yes | The worker is serving user requests. |
 | `degraded` | No | The worker failed the quality checks on recent requests. Engy tests it again after a waiting period and restores it when it passes. |
-| `draining` | No | Engy took the worker out of routing for maintenance. Requests in progress finish, and the connection stays open. Only Engy can return the worker to `active`. |
-| `failed` | No | The worker failed a quality check. Switch the server to another model, or contact Engy support. |
-| `revoked` | No | The worker was taken down. |
+| `draining` | No | Engy took the worker out of routing for maintenance. Requests in progress finish, and the connection stays open. Only Engy can return the worker to `active`. You can revoke it. |
+| `failed` | No | Engy took the worker down after a check or a review. Contact Engy support. |
+| `revoked` | No | The worker was taken down. If its server failed onboarding or the health check, correct the problem and click **retry** or use **Update endpoint**. The worker then onboards again. |
 
 ### Connection
 
@@ -57,9 +57,10 @@ After a 10-minute hold, Engy sends a test request. If the worker passes, it retu
 
 A worker is revoked in the following cases:
 
+* Its server failed onboarding or the SSH health check.
+* It was draining and stayed disconnected for 72 hours.
 * You revoke it in the portal.
 * You switch the server to another model.
-* Your hotkey has been missing from SN53 for about 15 minutes, and none of your workers is serving traffic.
 * Your provider account is suspended.
 
 ## Notifications
