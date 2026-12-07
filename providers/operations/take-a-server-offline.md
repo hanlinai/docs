@@ -11,13 +11,16 @@ Raw link for agents: `https://raw.githubusercontent.com/hanlinai/docs/main/provi
 ## Why it matters
 
 * Servers may leave and come back at any time. Offline time is unpaid, but it is never penalised.
-* A server that goes away **without** being taken offline first, so that buyer requests fail on it, loses **one hour** of pool uptime for that hour. It is charged at most once per clock hour.
+* From epoch 26 (2026-12-09 08:00 UTC), two things cost **one day** (24 hours) of pool uptime each time they happen:
+  * **Going down without notice.** The server's workers are found disconnected from Engy in two consecutive 5-minute checks (roughly 6–10 minutes offline) while the server is still online (not taken offline and not in a maintenance window), whether or not requests failed. Stopping the server first and taking it offline afterwards counts too.
+  * **Stopping before in-flight requests finish.** After you take the server offline (or a maintenance window starts draining it), a request that was already running is cut off before `safeToStop`.
+  A server is penalised at most once per clock hour. Drains and model switches done by Engy never count against you.
 * Taking the server offline stops new requests within about 30 seconds and lets in-flight requests finish. After that, nothing fails when the server stops.
 
 ## Rules
 
 * **Take the server offline before** you stop the worker container, reboot, upgrade drivers, change GPUs or disks, or move the server. This includes "quick" restarts.
-* **Wait for `safeToStop`** before you stop anything. This usually takes under 2 minutes; do not wait more than 10.
+* **Wait for `safeToStop`** before you stop anything, and keep the server running until then. This usually takes under 2 minutes; requests still running 10 minutes after the drain no longer count against you.
 * **Bring back the same machine.** Engy pins the server's identity when it goes offline: the SSH endpoint, the GPU class, GPU UUIDs and serials, the SSH host key, machine-id, and NIC MACs. A return with a different SSH endpoint or different GPUs is refused, and the server must be onboarded again. Changes to the host key, machine-id, or MACs (for example after an OS reinstall) are reviewed by hand.
 * **Come back within 7 days.** A server that is still offline after 7 days must be onboarded again.
 * The operation applies to the whole **server**: every worker on it stops taking requests, including workers that appear while it is offline. Do not use it to stop a single worker.
