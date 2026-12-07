@@ -12,7 +12,7 @@ Raw link for agents: `https://raw.githubusercontent.com/hanlinai/docs/main/provi
 
 * Servers may leave and come back at any time. Offline time is unpaid, but it is never penalised.
 * From epoch 26 (2026-12-09 08:00 UTC), two things cost **one day** (24 hours) of pool uptime each time they happen:
-  * **Going down without notice.** The server's workers lose their connection to Engy for 10 minutes or more while the server is still online (not taken offline and not in a maintenance window), whether or not requests failed. Stopping the server first and taking it offline afterwards counts too.
+  * **Going down without notice.** The server's workers are found disconnected from Engy in two consecutive 5-minute checks (roughly 6–10 minutes offline) while the server is still online (not taken offline and not in a maintenance window), whether or not requests failed. Stopping the server first and taking it offline afterwards counts too.
   * **Stopping before in-flight requests finish.** After you take the server offline (or a maintenance window starts draining it), a request that was already running is cut off before `safeToStop`.
   A server is penalised at most once per clock hour. Drains and model switches done by Engy never count against you.
 * Taking the server offline stops new requests within about 30 seconds and lets in-flight requests finish. After that, nothing fails when the server stops.
