@@ -41,9 +41,9 @@ The [Allocation](https://provider.engy.ai/allocation) page in the network explor
 
 Engy samples each enrolled server every 5 minutes. A slot is up when the server's hardware still matches its class and one of its workers is active and serving. Your share of a class is your servers' weighted uptime against the other servers in that class.
 
-### Continuous uptime (from epoch 27, 2026-12-16 08:00 UTC)
+### Continuous uptime
 
-Each up slot is weighted by how long the server has already been online without a break, `t`:
+From epoch 27 (2026-12-16 08:00 UTC), each up slot is weighted by how long the server has already been online without a break, `t`:
 
 ```
 m(t) = min(2.0, 0.2 + 1.8 × ln(1 + t/1.8689) / ln(1 + 168/1.8689))      t in hours
