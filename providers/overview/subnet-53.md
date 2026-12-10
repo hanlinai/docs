@@ -28,7 +28,7 @@ Each epoch's emission is split into budgets, and each budget is shared only amon
 
 | Budget | Share of emission | How it is shared |
 | --- | --- | --- |
-| Baseline pool, per hardware class | 80% in total (today 8x B300 70%, 8x B200 30% of the pool) | By each enrolled server's uptime in that class, weighted by continuous uptime (from epoch 27) |
+| Baseline pool, per hardware class | 80% in total (today 8x B300 70%, 8x B200 30% of the pool) | By each enrolled server's uptime in that class, weighted by continuous uptime (from epoch 26) |
 | Traffic, per model | 20% in total | One sub-pool for each of the five models with the most buyer spend over the 30 days before the epoch, and one shared sub-pool for all other models. Each sub-pool's share is its share of that spend. |
 
 * The shares are fixed when the epoch opens and do not change during the epoch.
@@ -43,7 +43,7 @@ Engy samples each enrolled server every 5 minutes. A slot is up when the server'
 
 ### Continuous uptime
 
-From epoch 27 (2026-12-16 08:00 UTC), each up slot is weighted by how long the server has already been online without a break, `t`:
+From epoch 26 (2026-12-09 08:00 UTC; applied to the whole epoch), each up slot is weighted by how long the server has already been online without a break, `t`:
 
 ```
 m(t) = min(2.0, 0.2 + 1.8 × ln(1 + t/1.8689) / ln(1 + 168/1.8689))      t in hours
@@ -58,7 +58,7 @@ m(t) = min(2.0, 0.2 + 1.8 × ln(1 + t/1.8689) / ln(1 + 168/1.8689))      t in ho
 * **Paused, not reset:** a single failed check (under 10 minutes; that slot is unpaid); drains, model switches, and other operations done by Engy; a check on Engy's side, such as the SSH re-check, failing while the workers stay connected and serving.
 * Platform-wide outages are not exempted automatically. If an outage was on Engy's side, contact us and an operator records the period as a pause.
 * Penalties for [going down without notice or cutting in-flight requests](../operations/take-a-server-offline.md#why-it-matters) still deduct one day of uptime each, at weight 1.0.
-* This replaces the 25% streak bonus, which applies for the last time in epoch 26.
+* This replaces the 25% streak bonus; epoch 26 pays the curve instead of the bonus.
 
 ## How Engy scores your traffic
 
