@@ -13,6 +13,7 @@ Raw link for agents: `https://raw.githubusercontent.com/hanlinai/docs/main/provi
 * The miner onboards a **server**. A server can run several workers, for example with some DeepSeek layouts.
 * Sibling workers appear only after the first worker is verified. The server is **done** when every current worker of the server is active (`provisioned`).
 * Worker IDs are outputs. Read them from a response. Never choose or invent one.
+* The miner does not choose the model. The script registers the SSH endpoint only, and Engy deploys the default model for the server's GPU configuration. See [Supported models](../overview/supported-models.md#model-per-gpu-configuration).
 * The script currently onboards preferred hardware only: 8 B200 or 8 B300 GPUs, with enough model disk (see [Requirements](../overview/requirements.md#hardware)). A TEE host (Intel TDX or AMD SEV-SNP) with other GPUs is refused at preflight. For a TEE host, follow [Prepare a TEE host](../tee-workers/prepare-a-tee-host.md) instead.
 
 ## Inputs
@@ -23,7 +24,6 @@ Ask the miner for these before you start:
 | --- | --- |
 | Miner Key | The key that starts with `mk-`, shown in the portal as **Gateway key** (`/dashboard/key`). Set it as `ENGY_MINER_KEY`. |
 | Root access | Root, or `sudo`, on the GPU server. |
-| Model | The model to serve. Run the script without `--model` to list the choices. |
 
 Optional: `HF_TOKEN` for gated Hugging Face weights, and `ENGY_PROVIDER_URL` (default `https://provider.engy.ai`).
 
@@ -32,6 +32,8 @@ Optional: `HF_TOKEN` for gated Hugging Face weights, and `ENGY_PROVIDER_URL` (de
 * Never print the Miner Key. Never commit it, write it to a log, or put it in a file in a repository.
 * Never delete a server or worker unless the miner asked you to.
 * Do not run the script on a machine that serves other workloads without the miner's consent. The script can install Docker and the NVIDIA container toolkit, and it starts a container that uses all GPUs.
+* Do not restart, rebuild, or replace the Engy container while the server is onboarding or returning. Engy loses the machine, and the deploy fails. See [Recover a server](#recover-a-server).
+* Do not add SSH keys to the Engy container, and do not log in to it. Engy records keys that are not its own and unexpected logins. To diagnose, use the API, `docker compose -p engy logs`, and `nvidia-smi` on the host.
 * When this page does not cover a situation, stop and report it to the miner.
 
 ## Procedure
@@ -50,34 +52,26 @@ Optional: `HF_TOKEN` for gated Hugging Face weights, and `ENGY_PROVIDER_URL` (de
    ENGY_MINER_KEY="$ENGY_MINER_KEY" sh engy-onboard.sh --preflight-only
    ```
 
-3. List the models, if the miner has not chosen one:
+3. Run the script, as root:
 
    ```bash
    sh engy-onboard.sh --json
    ```
 
-   The output is `{"models": [...]}`.
-
-4. Run the script with the model, as root:
-
-   ```bash
-   sh engy-onboard.sh --model <model> --json
-   ```
-
-5. Read the summary. Poll the server until it is done. See [Polling](#polling).
+4. Read the summary. Poll the server until it is done. See [Polling](#polling).
 
 ### Script options
 
 | Option | Default | Purpose |
 | --- | --- | --- |
-| `--model <model>` | none | The model to serve. Without it, the script prints the available models and exits. |
 | `--ssh-port <n>` | `2222` | The host port that maps to the container's SSH port. Engy must reach it from the internet. |
 | `--ssh-host <host>` | recorded IP | Address Engy uses for SSH, if it differs from the address the server registered from. |
 | `--data-dir <dir>` | `/data/engy` | Persistent directory for the runtime state and the model weights. Use an absolute path. |
 | `--shm-size <size>` | half of RAM, up to `64g` | Shared memory for the container, such as `64g`. |
-| `--switch-model` | off | Confirm that you switch a server that already runs another model. This retires its current workers. |
 | `--json` | off | Print machine-readable output. |
 | `--preflight-only` | off | Check the server and exit without starting anything. |
+
+The script accepts `--model` and `--switch-model` from earlier versions, and ignores them with a warning.
 
 | Environment variable | Purpose |
 | --- | --- |
@@ -85,7 +79,7 @@ Optional: `HF_TOKEN` for gated Hugging Face weights, and `ENGY_PROVIDER_URL` (de
 | `ENGY_PROVIDER_URL` | Optional. Default `https://provider.engy.ai`. |
 | `HF_TOKEN` | Optional. A Hugging Face token for gated weights. |
 
-The script is safe to run again when the server is healthy: it refreshes the summary, and does nothing new when the server already runs the model. Do not rerun it to poll. When the first worker is `failed` and the model matches, a rerun re-declares the worker, which acts as a retry without checking the reason.
+The script is safe to run again. When the server is onboarding or live, it refreshes the summary and does nothing new. Do not rerun it to poll. When the first worker is `failed`, a rerun registers the endpoint again, which re-runs onboarding without checking the reason. Rerun it only after the cause is corrected. See [Failed workers](#failed-workers).
 
 ### Summary
 
@@ -95,7 +89,7 @@ With `--json`, the script prints one JSON object:
 | --- | --- |
 | `server_id` | The server's ID. |
 | `state` | The server's state. See [States](#states). |
-| `model` | The model of the server's first worker. |
+| `model` | The model of the server's first worker, which Engy picked. |
 | `ssh_host`, `ssh_port` | The SSH endpoint that Engy uses. |
 | `done` | `true` when every current worker is `provisioned`, at the time the script ran. The server detail does not have this field. |
 | `workers` | One entry per current worker: `slot`, `worker_id`, `model`, `provisioning`. |
@@ -122,15 +116,15 @@ The server's `state` follows its first worker while onboarding runs. After the w
 
 | Worker state | Meaning | Your action |
 | --- | --- | --- |
-| `booted` | The server registered. | The script starts the container and registers the model and endpoint. |
-| `declared` | The model and endpoint are registered. | Wait. |
+| `booted` | The server registered. | The script starts the container and registers the endpoint. |
+| `declared` | The endpoint is registered, and Engy picked the model. | Wait. |
 | `reachable`, `verifying` | Engy is verifying the machine. | Wait. |
 | `verified` | The machine passed verification. | Wait. |
 | `starting` | Engy is setting up serving. | Wait. |
 | `awaiting_verification`, `awaiting_review` | Engy is reviewing the worker. | Wait. |
 | `provisioned` | The worker is active. | None. |
-| `failed` | Onboarding failed. The `reason` explains why. | See [Failures](#failures). |
-| `superseded` | A new model on the same server replaced this worker. | None. |
+| `failed` | Onboarding failed. The `reason` explains why. | See [Failed workers](#failed-workers). |
+| `superseded` | Engy deployed a new model on the same server and replaced this worker. | None. |
 | `deleted` | The worker was deleted. | None. |
 
 ## API reference
@@ -182,41 +176,44 @@ Response: `{"worker": {...}, "events": [...]}`. The `worker` object has `workerI
 
 ### Take a server offline or bring it back
 
-`GET` / `POST /api/portal/servers/<serverId>/availability`. Before any maintenance that stops the server (container restart, reboot, driver or hardware change), take it offline and wait for `safeToStop`. Bring it back afterwards. From epoch 26, a server that goes away without this, or stops before `safeToStop`, loses one day of pool uptime per violation. See [Take a server offline](../operations/take-a-server-offline.md) for the procedure, the states, and the full reference.
+`GET` / `POST /api/portal/servers/<serverId>/availability`. Before any maintenance that stops the server (container restart, reboot, driver or hardware change), take it offline and wait for `safeToStop`. Bring it back afterwards. From epoch 26, a server that goes away without this, or stops before `safeToStop`, loses 6 hours of pool uptime per violation (one day for violations before 2026-12-10). See [Take a server offline](../operations/take-a-server-offline.md) for the procedure, the states, and the full reference.
 
 ### Register or change the endpoint
 
-`POST /api/portal/tee-workers/<workerId>/endpoint`
+`POST /api/portal/servers/<serverId>/endpoint`
 
 Request:
 
 ```json
-{"model": "<model>", "ssh_host": "203.0.113.10", "ssh_port": 2222}
+{"ssh_host": "203.0.113.10", "ssh_port": 2222}
 ```
 
-`model` and `ssh_port` (1 to 65535) are required. `ssh_host` is optional and defaults to the address the server registered from. The script calls this for you.
+`ssh_port` (1 to 65535) is required. `ssh_host` is optional and defaults to the address the server registered from. Do not send a model: Engy picks the default model for the server's GPU configuration, and ignores a `model` field. The script calls this for you.
 
-Response: `{"ok": true, "worker_id": "...", "worker_ids": [...], "provisioning": "declared"}`. When the call switches the model, the response also has `supersedes`, the IDs of the retired workers.
+This call does not change the server's availability. An `offline` server stays offline: to bring it back, see [Recover a server](#recover-a-server).
+
+`POST /api/portal/tee-workers/<workerId>/endpoint` is the older, worker-scoped form of this call. It still works and acts on the worker's server, but use the server route.
+
+What the call does depends on the state of the server's first worker:
+
+| State | Effect | Response |
+| --- | --- | --- |
+| `booted` | Registers the endpoint and starts onboarding with the default model. | `{"ok": true, "worker_id": "...", "worker_ids": [...], "provisioning": "declared"}` |
+| `failed` | Registers the endpoint and runs onboarding again with the default model. | The same as for `booted` |
+| Any other current state, such as `declared`, `verifying`, or `provisioned` | Moves the endpoint only. The workers, the model, and the state stay the same. | `{"ok": true, "worker_id": "...", "endpoint_updated": true}` |
 
 Errors:
 
 | Status | Meaning |
 | --- | --- |
-| `400` | `model` is missing, `ssh_port` is invalid, or no address is recorded and `ssh_host` is missing. |
-| `409` | The worker is not in a state that accepts an endpoint, the server already runs this model (choose another to switch), or the SSH endpoint belongs to another server. |
-| `422` | The server's hardware is not accepted for this model. The body lists `allowed_hardware`. |
+| `400` | `ssh_port` is invalid, or no address is recorded and `ssh_host` is missing. |
+| `404` | The key does not own a server with this ID. |
+| `409` | A conflict. For example, the server was rejected (`code: "server_rejected"`), the SSH endpoint belongs to another live server, or the server changed during the call. |
+| `422` | The server has not reported its GPUs, so Engy cannot pick a model: `{"code": "no_default_model", "error": "no default model for <hardware>"}`. |
 
-Choosing a different model on a server retires its current workers and creates new ones.
+### Retry (removed)
 
-### Retry
-
-`POST /api/portal/tee-workers/<workerId>/retry`
-
-Call it only for a worker in `failed`.
-
-Response: `{"ok": true, "worker_id": "...", "provisioning": "declared"}`.
-
-Errors: `409` `{"error": "not retryable from '<state>'", "provisioning": "<state>"}` for `allocated`, `booted`, `declared`, `provisioned`, `deleted`, and `superseded`. `422` when the hardware is not accepted for the worker's model.
+`POST /api/portal/tee-workers/<workerId>/retry` is removed and answers `410` `{"code": "removed"}`. To re-run a failed onboarding, call the endpoint route again. To bring back an `offline` server, see [Recover a server](#recover-a-server).
 
 ### Delete
 
@@ -225,12 +222,6 @@ Errors: `409` `{"error": "not retryable from '<state>'", "provisioning": "<state
 Response: `{"ok": true, "worker_id": "...", "provisioning": "deleted"}`. Deleting a server's first worker deletes the whole server. A worker that is already deleted returns the same response.
 
 Errors: `409` when the worker, or a sibling worker of the server, is `provisioned`. Delete only when the miner asked.
-
-### List models
-
-`GET /api/portal/models`
-
-Response: `{"models": ["<model>", ...]}`, the models that currently accept new workers.
 
 ## Failures
 
@@ -241,15 +232,28 @@ Response: `{"models": ["<model>", ...]}`, the models that currently accept new w
 | `3` | Preflight failed. The message names the check: root access, GPUs and NVIDIA driver (580 or later), verification policy (preferred hardware and its model-disk NVMe tier), free disk space, SSH port in use, reachability of the gateway and the provider, or `python3`. | Report it to the miner. Fix only what the miner approves. |
 | `4` | Docker or the worker container failed. | Read the Docker output. Check `docker compose -p engy logs`. |
 | `5` | A provider API call failed. | Check the Miner Key and the network, and rerun. |
-| `6` | The model and endpoint were refused: `422` means the hardware is not accepted for that model, and `409` means a conflict, such as the server already running another model. | For `409` on a switch, rerun with `--switch-model` only if the miner agreed. For `422`, tell the miner which hardware the response allows. |
+| `6` | The endpoint was refused: `422` means that the server has not reported its GPUs, and `409` means a conflict, such as a rejected server or an SSH endpoint that belongs to another server. | Report the message to the miner. |
 
 In your own `curl` calls, `-H "Authorization: Bearer $ENGY_MINER_KEY"` is acceptable. Do not echo the value.
 
 ### Failed workers
 
-A worker in `failed` shows its `reason` in `GET /api/portal/tee-workers/<workerId>`: the `reason` field and the worker's `events`. Call retry only for a worker in `failed`. Never call it for a worker in another state, because retry on an in-flight state resets it to `declared`. After you or the miner correct the cause, call retry. Retryable `failed` reasons you can correct:
+A worker in `failed` shows its `reason` in `GET /api/portal/tee-workers/<workerId>`: the `reason` field and the worker's `events`. After you or the miner correct the cause, re-run onboarding: run the script again, or call the endpoint route again. Both register the endpoint again, which re-runs onboarding with the default model. Reasons you can correct:
 
-* The SSH port is not reachable from the internet. Open it, or register a different one through the endpoint route, and then retry.
-* `health check: unreachable after 3 consecutive probes`. Restore SSH access on the registered port, and then retry.
+* The SSH port is not reachable from the internet. Open it, or pass a different `--ssh-port`, and then run the script again.
+* `health check: unreachable after 3 consecutive probes`. Restore SSH access on the registered port, and then run the script again.
 
 If the reason points to anything else, such as an internal error or a hardware mismatch, stop and report it to the miner. For the miner-side flow, see [Manage workers](../operations/manage-workers.md) and [Troubleshooting](../operations/troubleshooting.md).
+
+A failed worker is shown as `revoked` in the worker list. Rebooting the machine or running self-register again does not bring it back. Re-running onboarding does, as above, or bringing the server back does, as below.
+
+### Recover a server
+
+Recovery is per server. Read `GET /api/portal/servers/<serverId>/availability` first.
+
+* **`online`, worker `failed`:** correct the cause, then re-run onboarding (see [Failed workers](#failed-workers)).
+* **`offline`:** this includes a server that Engy parked after two failed deploys in a row (`reason` starts with `deploy failed 2 times in a row`). Make sure that the Engy container is running and that SSH on the registered port accepts Engy's key. If the SSH port changed, register the new one with the endpoint route. Then bring the server back with `{"action": "online"}` (see [Take a server offline or bring it back](#take-a-server-offline-or-bring-it-back)). Engy redeploys every worker that is not serving, and re-runs onboarding for a failed or revoked first worker. Poll until `availability` is `online`. If the redeploy fails twice more, the server goes `offline` again with the same reason: read it, fix the cause, and bring it back again.
+* **`returning`:** wait, and poll. A server that stays unreachable over SSH for 6 hours while returning is `rejected`.
+* **`rejected`:** onboard the server again.
+
+Engy does not health-check an `offline` server, so a server that is offline is not failed for being unreachable. When the machine is needed for something else (for example, a rental that removes the Engy container), take the server offline first and wait for `safeToStop`. Bring it back only after the Engy container is running again and reachable. Bringing it back too early makes the redeploy fail.
