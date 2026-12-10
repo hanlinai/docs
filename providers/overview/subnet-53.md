@@ -96,6 +96,7 @@ Scores are provisional while the epoch is open. The result becomes final about 1
 | --- | --- |
 | **Dashboard** in the provider portal | Requests, successes, timeouts, and failures per model for the current epoch |
 | **Rewards** in the provider portal | One row per epoch with requests, success rate, score, and emission, split by baseline class and traffic sub-pool |
+| [Pool status API](../operations/monitor-workers.md#pool-status) | For each pool server: whether it is in the pool, the latest 5-minute check with the reason when it is down, and the current epoch's counts |
 | [Allocation](https://provider.engy.ai/allocation) in the network explorer | How each epoch's emission is split, and how much of each pool was paid or burned |
 | [Epochs](https://provider.engy.ai/epochs) in the network explorer | The leaderboard of each epoch. Hover over a score to see whether a gate failed. |
 | [Miners](https://provider.engy.ai/miners) in the network explorer | Traffic and latency per hotkey in the current epoch |

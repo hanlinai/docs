@@ -40,3 +40,10 @@ This page lists common problems and their solutions. It is intended for provider
 | The worker moved to `degraded`. | Check the inference engine log for errors and slow responses. The worker returns to `active` after it passes a test. |
 | The worker is shown as offline. | Check that the container is running and that the server has outbound network access. |
 | Your score for a model is zero. | Open the current epoch on the [Epochs](https://provider.engy.ai/epochs) page, and hover over your score to see which gate failed. For the gates, see [Quality gates](../overview/subnet-53.md#quality-gates). |
+
+## Baseline pool
+
+| Problem | Solution |
+| --- | --- |
+| The **Rewards** page lists a pool server with 0% uptime, but the server served traffic. | Read the server's [pool status](monitor-workers.md#pool-status), and look at `latest.code` and the `code` of each entry in `samples`. Common causes: `no_workers` with `server_deleted: true` (the machine was registered again under a new server ID, so the old ID can no longer count); `ssh_unreachable` (Engy cannot reach the server over SSH); and a short run whose up time is smaller than its `penalty_slots`. |
+| You do not know whether a server is in the pool. | Call `GET /api/portal/pool` with your gateway key. It lists every server of yours that is in the pool. A server missing from the list is not in the pool. |
