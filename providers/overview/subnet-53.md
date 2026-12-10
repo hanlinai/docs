@@ -43,21 +43,23 @@ Engy samples each enrolled server every 5 minutes. A slot is up when the server'
 
 ### Continuous uptime
 
-From epoch 26 (2026-12-09 08:00 UTC; applied to the whole epoch), each up slot is weighted by how long the server has already been online without a break, `t`:
+Each up slot is weighted by how long the server has already been online without a break, `t`. This curve applies from epoch 27 (2026-12-16 08:00 UTC) and, within epoch 26, from the switch on 2026-12-10; slots of epoch 26 scored before the switch keep the earlier curve (0.2 at the start, 1.0 at 12 hours, 2.0 at 7 days).
 
 ```
-m(t) = min(2.0, 0.2 + 1.8 × ln(1 + t/1.8689) / ln(1 + 168/1.8689))      t in hours
+m(t) = 0                                     t < 6
+m(t) = 0.2 + 0.8 × ((t − 6) / 18)^1.5         6 ≤ t ≤ 24
+m(t) = min(2.0, 1 + ((t − 24) / 144)^1.5)     t > 24          t in hours
 ```
 
-| Continuous uptime | 0 | 1 h | 2 h | 6 h | 12 h | 1 day | 2 days | 3 days | 5 days | 7 days or more |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Weight | 0.20 | 0.37 | 0.49 | 0.77 | 1.00 | 1.25 | 1.51 | 1.67 | 1.87 | 2.00 |
+| Continuous uptime | under 6 h | 6 h | 12 h | 18 h | 1 day | 2 days | 3 days | 4 days | 5 days | 6 days | 7 days or more |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Weight | 0 | 0.20 | 0.35 | 0.64 | 1.00 | 1.07 | 1.19 | 1.35 | 1.54 | 1.76 | 2.00 |
 
-* A new server starts at 0.2, reaches 1.0 after 12 hours, and caps at 2.0 after 7 days. Continuous uptime carries across epochs.
+* The first 6 hours of continuous uptime are unpaid. From 6 hours the weight starts at 0.2 and reaches 1.0 at 24 hours, then climbs to the 2.0 cap at 7 days, slowly at first and faster towards the end. After a reset the 6 unpaid hours start again. Continuous uptime carries across epochs.
 * **Reset to 0:** two consecutive 5-minute checks find the server not serving (roughly 6–10 minutes), for example workers disconnected, no workers, or workers that cannot serve; the server is taken offline or in maintenance (this is still not penalised); or the server is registered again under a new server ID.
 * **Paused, not reset:** a single failed check (under 10 minutes; that slot is unpaid); drains, model switches, and other operations done by Engy; a check on Engy's side, such as the SSH re-check, failing while the workers stay connected and serving.
 * Platform-wide outages are not exempted automatically. If an outage was on Engy's side, contact us and an operator records the period as a pause.
-* Penalties for [going down without notice or cutting in-flight requests](../operations/take-a-server-offline.md#why-it-matters) still deduct one day of uptime each, at weight 1.0.
+* Penalties for [going down without notice or cutting in-flight requests](../operations/take-a-server-offline.md#why-it-matters) deduct 6 hours of uptime each (one day before 2026-12-10), at weight 1.0, and reset continuous uptime.
 * This replaces the 25% streak bonus; epoch 26 pays the curve instead of the bonus.
 
 ## How Engy scores your traffic

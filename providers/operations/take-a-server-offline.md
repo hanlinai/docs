@@ -12,7 +12,7 @@ Raw link for agents: `https://raw.githubusercontent.com/hanlinai/docs/main/provi
 
 * Servers may leave and come back at any time. Offline time is unpaid, but it is never penalised.
 * From epoch 26 (2026-12-09 08:00 UTC), taking a server offline also resets its continuous uptime to 0, and it climbs back from a weight of 0.2 to 2.0 over 7 days. Batch maintenance into as few offline windows as you can. See [Continuous uptime](../overview/subnet-53.md#continuous-uptime).
-* From epoch 26 (2026-12-09 08:00 UTC), two things cost **one day** (24 hours) of pool uptime each time they happen:
+* From epoch 26 (2026-12-09 08:00 UTC), two things cost pool uptime each time they happen: **6 hours** from 2026-12-10 (one day, 24 hours, before then):
   * **Going down without notice.** The server's workers are found disconnected from Engy in two consecutive 5-minute checks (roughly 6–10 minutes offline) while the server is still online (not taken offline and not in a maintenance window), whether or not requests failed. Stopping the server first and taking it offline afterwards counts too.
   * **Stopping before in-flight requests finish.** After you take the server offline (or a maintenance window starts draining it), a request that was already running is cut off before `safeToStop`.
   A server is penalised at most once per clock hour. Drains and model switches done by Engy never count against you.
@@ -59,7 +59,7 @@ The base URL is `https://provider.engy.ai`. Every call below sends the key in th
 
    Continue when `safeToStop` is `true`, which means no requests are in flight.
 
-   **Expected wait: usually under 2 minutes.** Most requests finish within seconds; only about 2% run longer than 2 minutes, and a few long generations run 5–10 minutes. If `safeToStop` is still `false` after 2 minutes, keep polling and keep the server running. **Stopping it before `safeToStop` while a request that was running at the take-offline is still in flight costs one day of pool uptime.** After **10 minutes** you may stop the server anyway: requests still running then no longer count against you.
+   **Expected wait: usually under 2 minutes.** Most requests finish within seconds; only about 2% run longer than 2 minutes, and a few long generations run 5–10 minutes. If `safeToStop` is still `false` after 2 minutes, keep polling and keep the server running. **Stopping it before `safeToStop` while a request that was running at the take-offline is still in flight costs 6 hours of pool uptime.** After **10 minutes** you may stop the server anyway: requests still running then no longer count against you.
 
    Use the same `GET`, or `"action": "status"` on [`POST /api/miner/offline`](#from-the-server-itself) from the box, in a shutdown script: block the shutdown until `safeToStop` is `true` or 10 minutes have passed.
 
@@ -110,7 +110,7 @@ All routes accept `Authorization: Bearer mk-...`. A server that the key does not
 | `expiresAt` | While `offline` or `returning`, the time after which the server must be onboarded again. |
 | `inflight` | While `offline` or `returning`, the requests still running on the server's workers. Otherwise `null`. |
 | `safeToStop` | `true` when `inflight` is `0`. Always `false` while `online` (`inflight` is `null`): take the server offline first. |
-| `penalties` | The server's pool penalties in the last 30 days: `hourStart`, `epochIndex`, `slots` (uptime deducted, in 5-minute slots: 288 = one day), `trigger`, `nFailed`, `firstRequestId`, `voided`. `trigger` is `vanish` (went down without notice), `drain_cut` (in-flight requests cut before `safeToStop`), `fail_count` (many requests failed in an hour, 12 slots), or `down_after_fail` (before epoch 26). |
+| `penalties` | The server's pool penalties in the last 30 days: `hourStart`, `epochIndex`, `slots` (uptime deducted, in 5-minute slots: 72 = 6 hours; 288 = one day, before 2026-12-10), `trigger`, `nFailed`, `firstRequestId`, `voided`. `trigger` is `vanish` (went down without notice), `drain_cut` (in-flight requests cut before `safeToStop`), `fail_count` (many requests failed in an hour, 12 slots), or `down_after_fail` (before epoch 26). |
 
 ### Change the availability
 
