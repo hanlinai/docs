@@ -182,7 +182,7 @@ Response: `{"worker": {...}, "events": [...]}`. The `worker` object has `workerI
 
 ### Take a server offline or bring it back
 
-`GET` / `POST /api/portal/servers/<serverId>/availability`. Before any maintenance that stops the server (container restart, reboot, driver or hardware change), take it offline and wait for `safeToStop`. Bring it back afterwards. From epoch 26, a server that goes away without this, or stops before `safeToStop`, loses one day of pool uptime per violation. See [Take a server offline](../operations/take-a-server-offline.md) for the procedure, the states, and the full reference.
+`GET` / `POST /api/portal/servers/<serverId>/availability`. Before any maintenance that stops the server (container restart, reboot, driver or hardware change), take it offline and wait for `safeToStop`. Bring it back afterwards. From epoch 26, a server that goes away without this, or stops before `safeToStop`, loses 6 hours of pool uptime per violation (one day for violations before 2026-12-10). See [Take a server offline](../operations/take-a-server-offline.md) for the procedure, the states, and the full reference.
 
 ### Register or change the endpoint
 
